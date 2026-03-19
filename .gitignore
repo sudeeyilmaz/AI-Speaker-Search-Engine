@@ -1,0 +1,9 @@
+.venv/
+
+__pycache__/
+
+tmp_model/
+temp_uploads/
+uploads/
+
+*.json

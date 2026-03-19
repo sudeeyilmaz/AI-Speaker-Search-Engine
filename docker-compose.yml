@@ -1,0 +1,81 @@
+version: '3.8'
+
+services:
+  speech-app:
+    build: .
+    container_name: speech-app
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app   
+    depends_on:
+      - milvus
+      - attu
+    networks:
+      - app-network
+
+  etcd:
+    image: bitnami/etcd:latest
+    container_name: etcd
+    environment:
+      - ALLOW_NONE_AUTHENTICATION=yes
+      - ETCD_ADVERTISE_CLIENT_URLS=http://etcd:2379
+      - ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379
+    ports:
+      - "2379:2379"
+    networks:
+      - app-network
+
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    environment:
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    networks:
+      - app-network
+
+  milvus:
+    image: milvusdb/milvus:v2.5.12
+    container_name: milvus
+    command: ["milvus", "run", "standalone"]
+    depends_on:
+      - etcd
+      - minio
+    environment:
+      MILVUS_USERNAME: root
+      MILVUS_PASSWORD: Milvus
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY: minioadmin
+      MINIO_SECRET_KEY: minioadmin
+      DATA_COORD_ADDRESS: milvus-data-coord
+    ports:
+      - "19530:19530"
+      - "9091:9091"
+    volumes:
+      - milvus_data:/var/lib/milvus
+    networks:
+      - app-network
+
+  attu:
+    image: zilliz/attu:v2.5.12
+    container_name: attu
+    depends_on:
+      - milvus
+    ports:
+      - "3000:3000"
+    networks:
+      - app-network
+
+volumes:
+  milvus_data:
+
+networks:
+  app-network:
+    driver: bridge
+    name: app-network

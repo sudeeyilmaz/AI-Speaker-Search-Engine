@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Ses Oynatıcı</title>
+    <style>
+        body { font-family: Arial; max-width: 600px; margin: 20px auto; }
+        button { padding: 8px 15px; margin: 5px; cursor: pointer; }
+        input[type="range"], input[type="file"] { width: 100%; margin-bottom: 15px; }
+        a { cursor: pointer; color: blue; text-decoration: underline; }
+    </style>
+</head>
+<body>
+    <h2>Ses Oynatıcı</h2>
+
+    <label>Referans Ses Yükle (.mp3 / .wav / .mp4):</label>
+    <input type="file" id="refAudio" accept=".mp3,.wav,.mp4">
+    <button onclick="uploadReference()">Referansı Gönder ve Tara</button>
+
+    <hr>
+
+    <video id="player" controls style="width: 100%"></video>
+
+    <div id="apiResults"></div>
+
+    <script>
+        const player = document.getElementById('player');
+        let referenceJsonName = ""; // Sunucudan dönen referans embedding json'ı
+
+        function uploadReference() {
+            const fileInput = document.getElementById('refAudio');
+            const file = fileInput.files[0];
+            if (!file) {
+                alert("Lütfen bir referans dosyası seçin.");
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+
+            fetch('http://localhost:8000/api/reference', {
+                method: 'POST',
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success && data.ref_json) {
+                    referenceJsonName = data.ref_json; // örn: 'andy.json'
+                    fetchApiData(); // Eşleştirme başlat
+                } else {
+                    alert("Embedding oluşturulamadı.");
+                }
+            })
+            .catch(error => {
+                console.error("Referans ses yükleme hatası:", error);
+                alert("Referans yükleme sırasında hata oluştu.");
+            });
+        }
+
+        function fetchApiData() {
+            fetch('http://localhost:8000/api/tara', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-API-Key': 'key1'
+                },
+                body: JSON.stringify({
+                    ref_json: referenceJsonName,
+                    scene_json: 'SAHNE_DENE.json'
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                const matches = data.matches || [];
+                if (matches.length === 0) {
+                    document.getElementById('apiResults').innerHTML = '<p>Hiç eşleşme bulunamadı.</p>';
+                    return;
+                }
+                displayMatches(matches);
+            })
+            .catch(error => {
+                console.error('API hatası:', error);
+                document.getElementById('apiResults').innerHTML = '<p>API ile bağlantı kurulamadı.</p>';
+            });
+        }
+
+        function displayMatches(matches) {
+            const resultsContainer = document.getElementById('apiResults');
+            resultsContainer.innerHTML = '<h3>Eşleşen Noktalar:</h3>';
+
+            matches.forEach(match => {
+                const matchElement = document.createElement('div');
+
+                const fullPath = match.media_path;
+                const mediaFile = fullPath.split(/[\\/]/).pop();
+                const videoFile = mediaFile.replace('.wav', '.mp4');
+
+                const playLink = document.createElement('a');
+                playLink.textContent = mediaFile;
+                playLink.onclick = (e) => {
+                    e.preventDefault();
+                    playFromFile(videoFile);
+                };
+                matchElement.appendChild(playLink);
+
+                const fullPathSpan = document.createElement('span');
+                fullPathSpan.textContent = ` (${fullPath}) | `;
+                matchElement.appendChild(fullPathSpan);
+
+                const infoSpan = document.createElement('span');
+                infoSpan.textContent = `Zaman: ${match.timestamp}s | Skor: ${match.score.toFixed(4)} `;
+                matchElement.appendChild(infoSpan);
+
+                const goToButton = document.createElement('button');
+                goToButton.textContent = 'Bu Zamanı Oynat';
+                goToButton.onclick = () => {
+                    playFromFile(videoFile, match.timestamp);
+                };
+                matchElement.appendChild(goToButton);
+
+                resultsContainer.appendChild(matchElement);
+            });
+        }
+function playFromFile(fileName, startTime = null) {
+            
+            const videoPath = `http://localhost:8000/media/${fileName}`; 
+
+            if (player.src.includes(fileName)) {
+                if (startTime !== null) {
+                    seekTo(startTime);
+                } else {
+        
+                    player.play();
+                }
+                return;
+            }
+
+            player.pause();
+            player.src = videoPath;
+            player.load();
+
+            player.onloadedmetadata = () => {
+                if (startTime !== null) {
+                    seekTo(startTime);
+                }
+                player.play();
+            };
+        }
+
+        function seekTo(seconds) {
+            player.currentTime = seconds;
+            player.play();
+        }
+    </script>
+</body>
+</html>
